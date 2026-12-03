@@ -188,6 +188,12 @@ button.clock:active{background:#1b6593}
 .history-entry .entry-detail{color:#daebf6;font-size:11px;margin-top:4px}
 .history-empty{padding:26px 12px;text-align:center;color:#d7e6f1;font-size:13px}
 .history-note{margin:0;color:#c4daea;font-size:11px;text-align:center}
+.championship-panel[hidden]{display:none!important}
+.championship-panel{position:fixed;inset:0;z-index:1002;display:flex;align-items:center;justify-content:center;padding:12px;background:#002943dc;backdrop-filter:blur(6px);touch-action:auto}
+.championship-dialog{width:min(540px,96%);height:min(610px,94%);display:flex;flex-direction:column;gap:9px;background:#073b62f8;border:1px solid #ffffff40;border-radius:16px;padding:14px;box-shadow:0 16px 50px #00172c99;min-height:0}
+.championship-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.championship-heading h2{font-size:clamp(17px,4vw,22px);margin:0}.championship-heading button,.championship-actions button{border:0;border-radius:9px;padding:9px 11px;font:700 14px system-ui;touch-action:manipulation}
+.championship-controls{display:grid;grid-template-columns:1fr 1fr;gap:7px}.championship-controls select{min-height:38px;border:0;border-radius:9px;padding:6px;font:650 14px system-ui;color:#17364c}
+.championship-status{margin:0;color:#cfe4f2;font-size:12px}.championship-personal{background:#ffffff12;border:1px solid #ffffff22;border-radius:10px;padding:9px;font-size:12px}.championship-list{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px;touch-action:pan-y}.championship-row{display:grid;grid-template-columns:34px 1fr auto;gap:8px;align-items:center;border:1px solid #ffffff20;border-radius:9px;padding:8px 10px;background:#ffffff0d}.championship-row strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.championship-row time{color:#ffdf83;font-weight:800;font-variant-numeric:tabular-nums}.championship-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}.championship-actions button{background:#f2f7ff;color:#12374e}.championship-actions .admin{grid-column:1/-1;background:#ffc94a}.championship-note{margin:0;text-align:center;font-size:10px;color:#bcd4e4}
 @media(orientation:landscape) and (max-height:470px){
  .history-dialog{height:98%;width:min(530px,89%);gap:6px;padding:9px 12px}
  .history-entry{padding:6px 9px}
@@ -647,12 +653,13 @@ html:fullscreen body,html:-webkit-full-screen body{
  </section>
 </div>
 <div id="settingsPanel" class="settings-panel" role="dialog" aria-modal="true" aria-label="Game settings" hidden><div class="settings-dialog">
-<h2>⚙ Settings</h2><p class="settings-name">🏐 Rico Blobby Volleyball <small>v2.9.3</small></p>
+<h2>⚙ Settings</h2><p class="settings-name">🏐 Rico Blobby Volleyball <small>v3.0.0</small></p>
 <label class="settings-field">Difficulty<select id="difficulty"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select></label><p class="difficulty-note" id="difficultyDescription">Normal • balanced speed, timing and aim</p>
 <button id="sound" class="settings-action" type="button">🔊 Sound on</button><button id="controlGuideSetting" class="settings-action" type="button">👆 Show controls guide</button>
 <button id="resetLearning" class="settings-action" type="button">🧠 Reset Blue AI</button>
 <button id="androidFullscreen" class="settings-action" type="button" hidden>⛶ Enter full screen</button>
 <button id="wifiSettingsButton" class="settings-action" type="button">📶 Local Wi-Fi Multiplayer</button>
+<button id="championshipButton" class="settings-action" type="button">🏆 Rico Volley Championship</button>
 <p class="developer">Developed by: Engr. Rico J. Pono</p>
 <button id="closeSettings" class="settings-close" type="button">Close</button>
 </div></div>
@@ -668,6 +675,21 @@ html:fullscreen body,html:-webkit-full-screen body{
   <p class="history-note">Saved on this device • Pause time excluded</p>
  </div>
 </div>
+<div id="championshipPanel" class="championship-panel" role="dialog" aria-modal="true" aria-labelledby="championshipTitle" hidden>
+ <section class="championship-dialog">
+  <div class="championship-heading"><h2 id="championshipTitle">🏆 Rico Volley Championship</h2><button id="championshipClose" type="button" aria-label="Close leaderboard">✕</button></div>
+  <div class="championship-controls">
+   <select id="championshipMetric" aria-label="Leaderboard category"><option value="match">Fastest winning match</option><option value="rally">Longest rally</option></select>
+   <select id="championshipDifficulty" aria-label="Difficulty"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select>
+  </div>
+  <p id="championshipStatus" class="championship-status" role="status">Opening Season 1…</p>
+  <div id="championshipPersonal" class="championship-personal">Personal best: —</div>
+  <div id="championshipList" class="championship-list" role="list"></div>
+  <div class="championship-actions"><button id="championshipRefresh" type="button">↻ Refresh</button><button id="championshipShare" type="button">Share</button><button id="championshipAdmin" class="admin" type="button">Administrator sign-in</button></div>
+  <p class="championship-note">Top 10 online • Separate Easy, Normal and Hard rankings • Local history is never erased</p>
+ </section>
+</div>
+<script src="./firebase-config.js"></script><script src="./leaderboard.js"></script>
 <script src="./vendor/qrcode.js"></script><script src="./local-wifi.js"></script>
 <script>
 (()=>{'use strict';
@@ -911,32 +933,43 @@ function newMatchIdentity(){
  matchMode=typeof localMode==='string'?localMode:'ai';
  matchOpponent=matchMode==='ai'?'Blue AI':(typeof peerName==='string'?peerName:null);
 }
+function championshipDifficulty(){
+ const control=$('difficulty'),value=control?control.value:null;
+ return matchMode==='ai'&&['easy','normal','hard'].includes(value)?value:null;
+}
 function recordPointTime(winner){
  if(!matchId)newMatchIdentity();
  pointNumber++;
  const id=matchId+':'+pointNumber;
  if(timeHistory.points.some(p=>p.id===id))return;
- timeHistory.points.unshift({
+ const entry={
   id,matchId,number:pointNumber,winner,playerName:matchPlayer,opponentName:matchOpponent,mode:matchMode,
   redScore:red.score,blueScore:blue.score,
-  durationMs:Math.max(0,Math.round(pointMs)),
+  difficulty:championshipDifficulty(),durationMs:Math.max(0,Math.round(pointMs)),
   matchElapsedMs:Math.max(0,Math.round(matchMs)),at:Date.now()
- });
+ };
+ timeHistory.points.unshift(entry);
  timeHistory.points.length=Math.min(timeHistory.points.length,HISTORY_POINT_LIMIT);
  saveTimeHistory();
+ if(entry.difficulty&&entry.durationMs>0&&window.RicoLeaderboard)
+  window.RicoLeaderboard.submit('rally',entry);
 }
 function recordMatchTime(status){
  if(!matchId||(!red.score&&!blue.score&&matchMs<1000))return;
  if(timeHistory.matches.some(m=>m.id===matchId))return;
  const winner=status==='completed'?(red.score>blue.score?'red':'blue'):null;
- timeHistory.matches.unshift({
+ const entry={
   id:matchId,at:Date.now(),startedAt:matchStartedAt,
   durationMs:Math.max(0,Math.round(matchMs)),
   redScore:red.score,blueScore:blue.score,points:pointNumber,
-  status,winner,playerName:matchPlayer,opponentName:matchOpponent,mode:matchMode
- });
+  difficulty:championshipDifficulty(),status,winner,playerName:matchPlayer,opponentName:matchOpponent,mode:matchMode
+ };
+ timeHistory.matches.unshift(entry);
  timeHistory.matches.length=Math.min(timeHistory.matches.length,HISTORY_MATCH_LIMIT);
  saveTimeHistory();
+ const playerWon=entry.status==='completed'&&entry.mode==='ai'&&entry.winner==='red';
+ if(playerWon&&entry.difficulty&&entry.durationMs>0&&window.RicoLeaderboard)
+  window.RicoLeaderboard.submit('match',entry);
 }
 function historyDate(at){
  const date=new Date(at);
@@ -2076,6 +2109,10 @@ function closeSettings(){
  $('settingsButton').focus();
 }
 $('closeSettings').onclick=closeSettings;
+$('championshipButton').onclick=()=>{
+ closeSettings();
+ if(window.RicoLeaderboard)window.RicoLeaderboard.open();
+};
 $('androidFullscreen').onclick=requestImmersiveGameFullscreen;
 $('settingsPanel').addEventListener('pointerdown',e=>{if(e.target===$('settingsPanel'))closeSettings()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('settingsPanel').hidden)closeSettings()});

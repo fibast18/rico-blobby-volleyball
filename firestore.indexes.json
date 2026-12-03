@@ -1,0 +1,2 @@
+{"indexes":[{"collectionGroup":"scores","queryScope":"COLLECTION","fields":[{"fieldPath":"metric","order":"ASCENDING"},{"fieldPath":"difficulty","order":"ASCENDING"},{"fieldPath":"durationMs","order":"ASCENDING"}]},{"collectionGroup":"scores","queryScope":"COLLECTION","fields":[{"fieldPath":"metric","order":"ASCENDING"},{"fieldPath":"difficulty","order":"ASCENDING"},{"fieldPath":"durationMs","order":"DESCENDING"}]}],"fieldOverrides":[]}
+

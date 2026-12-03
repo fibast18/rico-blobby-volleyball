@@ -60,6 +60,7 @@ jobs:
           node tests/iphone-top-controls-regression.cjs
           node tests/player-name-regression.cjs
           node tests/timer-history-regression.cjs
+          node tests/championship-leaderboard-regression.cjs
           python3 - <<'PY'
           from pathlib import Path
           page = Path('index.html').read_text()
