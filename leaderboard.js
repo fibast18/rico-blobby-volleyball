@@ -159,12 +159,20 @@ async function refresh(){
 }
 function open(){$('championshipPanel').hidden=false;refresh();$('championshipClose').focus();}
 function close(){++boardVersion;stopBoard?.();stopBoard=null;$('championshipPanel').hidden=true;}
+let shareFeedbackTimer;
 async function share(){
  const url=new URL(location.href);url.hash='';url.search='';
+ const button=$('championshipShare'),feedback=$('championshipShareStatus');
+ clearTimeout(shareFeedbackTimer);button.removeAttribute('data-copied');
+ feedback.textContent='';
  try{
   if(navigator.share)await navigator.share({title:'Rico Volley Championship',url:url.href});
-  else{await navigator.clipboard.writeText(url.href);$('championshipShareStatus').textContent='Game link copied.';}
- }catch{}
+  else{
+   await navigator.clipboard.writeText(url.href);
+   button.setAttribute('data-copied','');feedback.textContent='Game link copied.';
+   shareFeedbackTimer=setTimeout(()=>button.removeAttribute('data-copied'),1600);
+  }
+ }catch(e){if(e?.name!=='AbortError')feedback.textContent='Could not share the game link.';}
 }
 window.RicoLeaderboard={submit,open,refresh,publicName};
 window.addEventListener('online',()=>{
