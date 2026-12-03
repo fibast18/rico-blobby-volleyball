@@ -699,7 +699,7 @@ html:fullscreen body,html:-webkit-full-screen body{
   <p class="championship-note">All-time Top 10 • Easy, Normal and Hard ranked separately • AI matches only</p>
  </section>
 </div>
-<script src="./firebase-config.js"></script><script src="./leaderboard.js"></script>
+<script src="./firebase-config.js?v=3.1.1"></script><script src="./leaderboard.js?v=3.1.1"></script>
 <script src="./vendor/qrcode.js"></script><script src="./local-wifi.js"></script>
 <script>
 (()=>{'use strict';
@@ -2374,7 +2374,7 @@ refreshAndroidFullscreenButton();
 $('wifiStart').addEventListener('click',requestImmersiveGameFullscreen,{capture:true});
 updateTimers();
 // Updates are checked on launch, resume and periodically, but never interrupt a match.
-const APP_VERSION='3.1.0';
+const APP_VERSION='3.1.1';
 let pendingVersion=null,checkingUpdate=false,lastUpdateCheck=0;
 function applyPendingUpdate(){
  if(!pendingVersion)return false;
