@@ -1,4 +1,4 @@
-const PREFIX='rico-blobby-volleyball-';const CACHE=PREFIX+'v3.0.0';const ASSETS=['./','./index.html','./manifest.webmanifest','./icon.svg','./apple-touch-icon.png','./local-wifi.js','./firebase-config.js','./leaderboard.js','./vendor/qrcode.js','./vendor/qr-scanner.min.js','./vendor/qr-scanner-worker.min.js'];
+const PREFIX='rico-blobby-volleyball-';const CACHE=PREFIX+'v3.0.1';const ASSETS=['./','./index.html','./manifest.webmanifest','./icon.svg','./apple-touch-icon.png','./local-wifi.js','./firebase-config.js','./leaderboard.js','./vendor/qrcode.js','./vendor/qr-scanner.min.js','./vendor/qr-scanner-worker.min.js'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(Promise.all([caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))),self.clients.claim()])));
 self.addEventListener('fetch',event=>{

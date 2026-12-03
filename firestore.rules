@@ -1,35 +1,36 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null; }
-    function validScore() {
-      return request.resource.data.keys().hasOnly(['uid','metric','difficulty','durationMs','playerName','score','playedAt','updatedAt'])
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.metric in ['match','rally']
-        && request.resource.data.difficulty in ['easy','normal','hard']
-        && request.resource.data.durationMs is int
-        && request.resource.data.durationMs > 0
-        && request.resource.data.durationMs <= 3600000
-        && request.resource.data.playerName is string
-        && request.resource.data.playerName.size() >= 1
-        && request.resource.data.playerName.size() <= 18
-        && request.resource.data.score is string
-        && request.resource.data.playedAt is int;
+    function current() {
+      return get(/databases/$(database)/documents/championship/current).data;
     }
-    match /championship/current { allow read: if true; allow write: if false; }
-    match /seasons/{seasonId}/scores/{scoreId} {
-      allow read: if true;
-      allow create: if signedIn() && validScore() && scoreId == request.auth.uid + '_' + request.resource.data.metric + '_' + request.resource.data.difficulty;
-      allow update: if signedIn() && validScore() && resource.data.uid == request.auth.uid
-        && request.resource.data.uid == resource.data.uid
-        && request.resource.data.metric == resource.data.metric
-        && request.resource.data.difficulty == resource.data.difficulty
-        && ((resource.data.metric == 'match' && request.resource.data.durationMs < resource.data.durationMs)
-          || (resource.data.metric == 'rally' && request.resource.data.durationMs > resource.data.durationMs));
+    function openBoard(seasonId, boardId) {
+      return boardId in ['match-easy','match-normal','match-hard','rally-easy','rally-normal','rally-hard']
+        && current().id == seasonId;
+    }
+    function validScore(seasonId, boardId, uid) {
+      let s = request.resource.data;
+      return request.auth != null && request.auth.uid == uid
+        && openBoard(seasonId, boardId)
+        && s.keys().hasOnly(['alias','durationMs','matchStartedAtMs','updatedAt'])
+        && s.alias is string && s.alias.matches('^[A-Za-z0-9][A-Za-z0-9 _-]{0,17}$')
+        && s.durationMs is int && s.durationMs > 0 && s.durationMs <= 3600000
+        && s.matchStartedAtMs is int && s.matchStartedAtMs >= current().startedAtMs
+        && s.matchStartedAtMs <= request.time.toMillis()
+        && s.updatedAt == request.time;
+    }
+    match /championship/current {
+      allow get: if true;
+      allow list, write: if false;
+    }
+    match /seasons/{seasonId}/boards/{boardId}/scores/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid && openBoard(seasonId, boardId);
+      allow list: if request.query.limit <= 10 && openBoard(seasonId, boardId);
+      allow create: if validScore(seasonId, boardId, uid);
+      allow update: if validScore(seasonId, boardId, uid)
+        && ((boardId.matches('^match-.*$') && request.resource.data.durationMs < resource.data.durationMs)
+        || (boardId.matches('^rally-.*$') && request.resource.data.durationMs > resource.data.durationMs));
       allow delete: if false;
     }
-    match /archives/{archiveId}/{document=**} { allow read: if true; allow write: if false; }
-    match /{document=**} { allow read, write: if false; }
   }
 }
-

@@ -567,6 +567,10 @@ html:fullscreen body,html:-webkit-full-screen body{
 #stage .hud .hud-announcement{position:absolute!important;
  width:1px!important;height:1px!important;overflow:hidden!important;
  clip-path:inset(50%)!important;white-space:nowrap!important}
+.championship-preferences{border-top:1px solid #ffffff24;padding-top:.65rem}
+.championship-preferences label{display:block}
+.championship-preferences input{min-height:44px;min-width:0;width:min(100%,13rem);font:inherit;font-size:16px;padding:.35rem .55rem;border-radius:.45rem}
+.championship-preferences [hidden]{display:none!important}
 </style></head><body class="fullscreen"><main>
 <div id="stage" class="stage"><canvas id="game" width="800" height="500" aria-label="Red and blue blobs playing volleyball on a beach"></canvas>
 <div class="hud">
@@ -682,11 +686,17 @@ html:fullscreen body,html:-webkit-full-screen body{
    <select id="championshipMetric" aria-label="Leaderboard category"><option value="match">Fastest winning match</option><option value="rally">Longest rally</option></select>
    <select id="championshipDifficulty" aria-label="Difficulty"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select>
   </div>
-  <p id="championshipStatus" class="championship-status" role="status">Opening Season 1…</p>
-  <div id="championshipPersonal" class="championship-personal">Personal best: —</div>
+  <p id="championshipStatus" class="championship-status" role="status">Opening the leaderboard…</p>
+  <div id="championshipPersonal" class="championship-personal">Viewing only · personal records stay on this device</div>
   <div id="championshipList" class="championship-list" role="list"></div>
-  <div class="championship-actions"><button id="championshipRefresh" type="button">↻ Refresh</button><button id="championshipShare" type="button">Share</button><button id="championshipAdmin" class="admin" type="button">Administrator sign-in</button></div>
-  <p class="championship-note">Top 10 online • Separate Easy, Normal and Hard rankings • Local history is never erased</p>
+  <div class="championship-actions"><button id="championshipRefresh" type="button">↻ Refresh</button><button id="championshipShare" type="button">Share</button></div>
+  <div class="championship-preferences">
+   <label for="championshipAlias">Public nickname</label>
+   <div class="championship-actions"><input id="championshipAlias" maxlength="18" autocomplete="off" placeholder="Use a nickname"><button id="championshipJoin" type="button">Join leaderboard</button><button id="championshipLeave" type="button" hidden>Pause sharing</button></div>
+   <p class="championship-note">Anyone with the link can see the nickname, timer, and game category. Joining is optional and won’t upload old records.</p>
+   <p class="championship-note" id="championshipConsentStatus" role="status"></p>
+  </div>
+  <p class="championship-note">Top 10 online • Easy, Normal and Hard ranked separately • AI matches only</p>
  </section>
 </div>
 <script src="./firebase-config.js"></script><script src="./leaderboard.js"></script>
@@ -946,7 +956,7 @@ function recordPointTime(winner){
   id,matchId,number:pointNumber,winner,playerName:matchPlayer,opponentName:matchOpponent,mode:matchMode,
   redScore:red.score,blueScore:blue.score,
   difficulty:championshipDifficulty(),durationMs:Math.max(0,Math.round(pointMs)),
-  matchElapsedMs:Math.max(0,Math.round(matchMs)),at:Date.now()
+  matchElapsedMs:Math.max(0,Math.round(matchMs)),startedAt:matchStartedAt,at:Date.now()
  };
  timeHistory.points.unshift(entry);
  timeHistory.points.length=Math.min(timeHistory.points.length,HISTORY_POINT_LIMIT);
@@ -2364,7 +2374,7 @@ refreshAndroidFullscreenButton();
 $('wifiStart').addEventListener('click',requestImmersiveGameFullscreen,{capture:true});
 updateTimers();
 // Updates are checked on launch, resume and periodically, but never interrupt a match.
-const APP_VERSION='2.9.3';
+const APP_VERSION='3.0.1';
 let pendingVersion=null,checkingUpdate=false,lastUpdateCheck=0;
 function applyPendingUpdate(){
  if(!pendingVersion)return false;

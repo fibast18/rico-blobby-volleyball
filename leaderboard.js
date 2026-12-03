@@ -1,130 +1,185 @@
 (()=>{'use strict';
-const QUEUE_KEY='rico-volley-championship-queue-v1';
-const LOCAL_BEST_KEY='rico-volley-championship-bests-v1';
+const QUEUE_KEY='rico-volley-shared-queue-v2';
+const OPT_KEY='rico-volley-shared-player-v2';
+const SENT_KEY='rico-volley-shared-bests-v2';
 const SDK='https://www.gstatic.com/firebasejs/11.6.1/';
 const configured=()=>Boolean(window.RICO_FIREBASE_CONFIG?.projectId);
 const $=id=>document.getElementById(id);
-let api=null,season={id:'season-1',name:'Season 1'};
-const safeJson=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||'null')||fallback}catch{return fallback}};
-const save=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value))}catch{}};
-const keyFor=(metric,difficulty)=>metric+':'+difficulty;
+const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||'null')??fallback}catch{return fallback}};
+function save(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch{}}
+const clean=value=>String(value??'').trim().replace(/\s+/g,' ').slice(0,18);
+const validAlias=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9 _-]{0,17}$/.test(value);
 const better=(metric,next,current)=>!current||(metric==='match'?next<current:next>current);
+const validSeason=s=>s&&/^season-[1-9][0-9]*$/.test(s.id)&&typeof s.name==='string'&&s.name.length>0&&s.name.length<=40&&Number.isSafeInteger(s.startedAtMs)&&s.startedAtMs>0;
 const time=value=>{const seconds=Math.floor(Math.max(0,value)/1000);return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')};
-const cleanName=value=>String(value||'PLAYER').trim().replace(/\s+/g,' ').slice(0,18)||'PLAYER';
+let connecting=null, signing=null, api=null, active=null, stopSeason=null, stopBoard=null, boardVersion=0, flushing=null,flushAgain=false;
+let opt=read(OPT_KEY,null);
+if(!validAlias(opt?.alias)||!Number.isSafeInteger(opt.since))opt=null;
 
 async function connect(){
- if(api||!configured())return api;
- const [appMod,authMod,storeMod,functionsMod]=await Promise.all([
-  import(SDK+'firebase-app.js'),import(SDK+'firebase-auth.js'),
-  import(SDK+'firebase-firestore.js'),import(SDK+'firebase-functions.js')
- ]);
- const app=appMod.initializeApp(window.RICO_FIREBASE_CONFIG);
- const auth=authMod.getAuth(app),db=storeMod.getFirestore(app),functions=functionsMod.getFunctions(app);
- await authMod.signInAnonymously(auth);
- api={auth,db,functions,authMod,storeMod,functionsMod};
- return api;
+ if(api)return api;
+ if(!connecting)connecting=(async()=>{
+  const [appMod,authMod,dbMod]=await Promise.all([import(SDK+'firebase-app.js'),import(SDK+'firebase-auth.js'),import(SDK+'firebase-firestore.js')]);
+  const app=appMod.initializeApp(window.RICO_FIREBASE_CONFIG);
+  api={auth:authMod.getAuth(app),db:dbMod.getFirestore(app),authMod,dbMod};
+  return api;
+ })().catch(e=>{connecting=null;throw e});
+ return connecting;
 }
-function localBest(metric,difficulty){return safeJson(LOCAL_BEST_KEY,{})[keyFor(metric,difficulty)]||null}
-function rememberBest(metric,entry){
- const all=safeJson(LOCAL_BEST_KEY,{}),key=keyFor(metric,entry.difficulty),old=all[key];
- if(!old||better(metric,entry.durationMs,old.durationMs)){
-  all[key]={durationMs:entry.durationMs,playerName:cleanName(entry.playerName),at:entry.at};save(LOCAL_BEST_KEY,all);
- }
+async function identity(){
+ const {auth,authMod}=await connect();
+ if(auth.currentUser)return auth.currentUser;
+ if(!signing)signing=authMod.signInAnonymously(auth).then(cred=>cred.user).finally(()=>{signing=null});
+ return signing;
 }
-function queue(metric,entry){
- const items=safeJson(QUEUE_KEY,[]),record={eventId:entry.id,metric,difficulty:entry.difficulty,durationMs:entry.durationMs,playerName:cleanName(entry.playerName),score:metric==='match'?entry.redScore+'-'+entry.blueScore:'Point '+entry.number,playedAt:entry.at};
- if(!items.some(item=>item.eventId===record.eventId))items.push(record);
- save(QUEUE_KEY,items.slice(-250));rememberBest(metric,entry);
- if(configured()&&navigator.onLine)flush().catch(()=>{});
-}
-async function currentSeason(){
- const {db,storeMod}=await connect();
- const snap=await storeMod.getDoc(storeMod.doc(db,'championship','current'));
- if(snap.exists())season=snap.data();
- return season;
-}
-async function upload(record){
- const {auth,db,storeMod}=await connect(),uid=auth.currentUser.uid;
- const ref=storeMod.doc(db,'seasons',season.id,'scores',uid+'_'+record.metric+'_'+record.difficulty);
- await storeMod.runTransaction(db,async tx=>{
-  const old=await tx.get(ref),data=old.data();
-  if(data&&!better(record.metric,record.durationMs,data.durationMs))return;
-  tx.set(ref,{uid,metric:record.metric,difficulty:record.difficulty,durationMs:record.durationMs,
-   playerName:record.playerName,score:record.score,playedAt:record.playedAt,
-   updatedAt:storeMod.serverTimestamp()});
- });
-}
-async function flush(){
- if(!configured()||!navigator.onLine)return;
- await currentSeason();
- const pending=safeJson(QUEUE_KEY,[]),remaining=[];
- for(const record of pending){try{await upload(record)}catch{remaining.push(record)}}
- save(QUEUE_KEY,remaining);
+function listMessage(text){
+ const el=document.createElement('p');el.className='history-empty';el.textContent=text;
+ $('championshipList').replaceChildren(el);
 }
 function row(rank,data){
  const el=document.createElement('div');el.className='championship-row';el.setAttribute('role','listitem');
- const place=document.createElement('span');place.textContent=rank<=3?['🥇','🥈','🥉'][rank-1]:String(rank);
- const name=document.createElement('strong');name.textContent=data.playerName;
+ const place=document.createElement('span');place.textContent=String(rank);
+ const name=document.createElement('strong');name.textContent=data.alias;
  const duration=document.createElement('time');duration.textContent=time(data.durationMs);
  el.append(place,name,duration);return el;
 }
+function preferences(){
+ $('championshipAlias').value=opt?.alias??'';
+ $('championshipLeave').hidden=!opt;
+ $('championshipJoin').textContent=opt?'Save nickname':'Join leaderboard';
+ $('championshipPersonal').textContent=opt?'Sharing new eligible scores as '+opt.alias:'Viewing only · personal records stay on this device';
+}
+function watchBoard(){
+ const mark=++boardVersion;stopBoard?.();stopBoard=null;
+ if($('championshipPanel').hidden||!api||!active)return;
+ const season=active,metric=$('championshipMetric').value,difficulty=$('championshipDifficulty').value;
+ const {db,dbMod}=api;
+ $('championshipStatus').textContent='Loading '+season.name+'…';listMessage('Loading standings…');
+ const q=dbMod.query(dbMod.collection(db,'seasons',season.id,'boards',metric+'-'+difficulty,'scores'),dbMod.orderBy('durationMs',metric==='match'?'asc':'desc'),dbMod.limit(10));
+ stopBoard=dbMod.onSnapshot(q,{includeMetadataChanges:true},snap=>{
+  if(mark!==boardVersion)return;
+  if(snap.metadata.fromCache){
+   $('championshipStatus').textContent='Waiting for a live connection…';listMessage('Connect to see the current standings.');return;
+  }
+  const data=snap.docs.map(d=>d.data());
+  $('championshipStatus').textContent=season.name+' · '+data.length+' ranked '+(data.length===1?'player':'players');
+  if(data.length)$('championshipList').replaceChildren(...data.map((d,i)=>row(i+1,d)));
+  else listMessage('No records yet. Play a new match to get on the board.');
+ },()=>{
+  if(mark!==boardVersion)return;
+  $('championshipStatus').textContent='Standings are unavailable.';listMessage('Check your connection and try Refresh.');
+ });
+}
+async function watchSeason(){
+ if(!configured()||stopSeason)return;
+ const {db,dbMod}=await connect();
+ if(stopSeason)return;
+ stopSeason=dbMod.onSnapshot(dbMod.doc(db,'championship','current'),{includeMetadataChanges:true},snap=>{
+  if(snap.metadata.fromCache)return;
+  const before=active?.id;const data=snap.data();
+  active=validSeason(data)?data:null;
+  if(!active){++boardVersion;stopBoard?.();stopBoard=null;$('championshipStatus').textContent='No online season is open yet.';listMessage('Local timer history is unchanged.');return;}
+  if(active.id!==before||!stopBoard)watchBoard();
+  flush().catch(()=>{});
+ },()=>{
+  active=null;stopSeason?.();stopSeason=null;++boardVersion;stopBoard?.();stopBoard=null;
+  $('championshipStatus').textContent='The online season could not be reached.';listMessage('Try Refresh later.');
+ });
+}
+function submit(metric,entry){
+ if(!opt||!active||!validAlias(opt.alias))return;
+ if(!['match','rally'].includes(metric)||!['easy','normal','hard'].includes(entry.difficulty))return;
+ if(!Number.isSafeInteger(entry.durationMs)||entry.durationMs<=0||entry.durationMs>3600000||
+    !Number.isSafeInteger(entry.startedAt)||entry.startedAt<Math.max(active.startedAtMs,opt.since))return;
+ const record={eventId:entry.id,seasonId:active.id,metric,difficulty:entry.difficulty,durationMs:entry.durationMs,alias:opt.alias,startedAt:entry.startedAt};
+ const slot=record.metric+'-'+record.difficulty,sent=read(SENT_KEY,null);
+ if(sent?.seasonId===record.seasonId&&!better(record.metric,record.durationMs,sent.best?.[slot]))return;
+ const items=read(QUEUE_KEY,[]).filter(x=>x.seasonId===record.seasonId);
+ const same=x=>x.metric===record.metric&&x.difficulty===record.difficulty;
+ if(!better(record.metric,record.durationMs,items.find(same)?.durationMs))return;
+ save(QUEUE_KEY,[...items.filter(x=>!same(x)),record]);
+ if(navigator.onLine){if(flushing)flushAgain=true;else flush().catch(()=>{});}
+}
+async function flush(){
+ if(flushing)return flushing;
+ if(!configured()||!opt||!active||!navigator.onLine)return;
+ flushing=(async()=>{
+  const {db,dbMod}=await connect(),season=active;
+  const pending=read(QUEUE_KEY,[]);
+  if(!pending.length)return;
+  const user=await identity(), completed=new Set();
+  for(const entry of pending){
+   if(!opt||!active||active.id!==season.id)break;
+   if(entry.seasonId!==season.id||entry.startedAt<Math.max(season.startedAtMs,opt.since)){
+    completed.add(entry.eventId);continue;
+   }
+   const ref=dbMod.doc(db,'seasons',season.id,'boards',entry.metric+'-'+entry.difficulty,'scores',user.uid);
+   try{
+    const wrote=await dbMod.runTransaction(db,async tx=>{
+     const current=await tx.get(dbMod.doc(db,'championship','current'));
+     if(current.data()?.id!==entry.seasonId||!opt||entry.startedAt<opt.since)return;
+     const prev=await tx.get(ref);
+     if(!better(entry.metric,entry.durationMs,prev.data()?.durationMs))return prev.data()?.durationMs;
+     tx.set(ref,{alias:entry.alias,durationMs:entry.durationMs,matchStartedAtMs:entry.startedAt,updatedAt:dbMod.serverTimestamp()});
+     return entry.durationMs;
+    });
+    if(wrote&&opt&&active?.id===entry.seasonId){
+     const sent=read(SENT_KEY,null),best=sent?.seasonId===entry.seasonId?sent.best:{};
+     save(SENT_KEY,{seasonId:entry.seasonId,best:{...best,[entry.metric+'-'+entry.difficulty]:wrote}});
+    }
+    completed.add(entry.eventId);
+   }catch(e){
+    if(e?.code==='permission-denied')continue;
+    break;
+   }
+  }
+  save(QUEUE_KEY,read(QUEUE_KEY,[]).filter(x=>!completed.has(x.eventId)));
+ })().finally(()=>{flushing=null;if(flushAgain){flushAgain=false;flush().catch(()=>{});}});
+ return flushing;
+}
 async function refresh(){
- const metric=$('championshipMetric').value,difficulty=$('championshipDifficulty').value,list=$('championshipList');
- list.replaceChildren();
- const best=localBest(metric,difficulty);
- $('championshipPersonal').textContent='Personal best: '+(best?time(best.durationMs)+' • '+best.playerName:'—');
  if(!configured()){
-  $('championshipStatus').textContent='Season 1 is ready on this device. Online sync awaits Firebase setup.';
-  const empty=document.createElement('p');empty.className='history-empty';empty.textContent='Online Top 10 will appear here after Firebase is connected.';list.append(empty);return;
+  $('championshipStatus').textContent='Online leaderboard is not connected yet.';
+  listMessage('You can still play and view timer history on this device.');return;
  }
- $('championshipStatus').textContent='Syncing records…';
- try{
-  await flush();await currentSeason();
-  const {auth,db,storeMod}=await connect(),direction=metric==='match'?'asc':'desc';
-  const q=storeMod.query(storeMod.collection(db,'seasons',season.id,'scores'),storeMod.where('metric','==',metric),storeMod.where('difficulty','==',difficulty),storeMod.orderBy('durationMs',direction),storeMod.limit(10));
-  const snap=await storeMod.getDocs(q),docs=snap.docs.map(doc=>doc.data());
-  docs.forEach((data,index)=>list.append(row(index+1,data)));
-  if(!docs.length){const empty=document.createElement('p');empty.className='history-empty';empty.textContent='No records yet — be the first champion.';list.append(empty)}
-  const mine=docs.find(data=>data.uid===auth.currentUser.uid);
-  if(mine)$('championshipPersonal').textContent='Personal best: '+time(mine.durationMs)+' • #'+(docs.indexOf(mine)+1)+' in Top 10';
-  $('championshipStatus').textContent=(season.name||'Current season')+' • '+docs.length+' ranked player'+(docs.length===1?'':'s');
- }catch(error){
-  $('championshipStatus').textContent='Offline — saved records will sync automatically.';
-  const empty=document.createElement('p');empty.className='history-empty';empty.textContent='The online standings are temporarily unavailable.';list.append(empty);
+ if(!navigator.onLine){
+  $('championshipStatus').textContent='Offline · connect to see the live board.';
+  listMessage('Previously saved personal timer history is still available.');return;
  }
+ try{if(active)watchBoard();else listMessage('Connecting to the online board…');await watchSeason();await flush();}
+ catch(e){$('championshipStatus').textContent='Unable to connect. Try Refresh later.';}
 }
-function open(){
- $('championshipPanel').hidden=false;refresh();$('championshipClose').focus();
-}
-function close(){$('championshipPanel').hidden=true}
+function open(){$('championshipPanel').hidden=false;preferences();refresh();$('championshipClose').focus();}
+function close(){++boardVersion;stopBoard?.();stopBoard=null;$('championshipPanel').hidden=true;}
 async function share(){
- const metric=$('championshipMetric').value==='match'?'Fastest winning match':'Longest rally';
- const difficulty=$('championshipDifficulty').selectedOptions[0].textContent;
- const text='🏆 Rico Volley Championship — '+metric+' ('+difficulty+')\n'+location.href;
- try{if(navigator.share)await navigator.share({title:'Rico Volley Championship',text,url:location.href});else await navigator.clipboard.writeText(text)}catch{}
-}
-async function admin(){
- if(!configured()){alert('Firebase must be connected before administrator sign-in is available. See FIREBASE_SETUP.md.');return}
+ const url=new URL(location.href);url.hash='';url.search='';
  try{
-  const {auth,authMod,functions,functionsMod}=await connect();
-  if(auth.currentUser?.isAnonymous)await authMod.signInWithPopup(auth,new authMod.GoogleAuthProvider());
-  const token=await auth.currentUser.getIdTokenResult(true);
-  if(token.claims.admin!==true){alert('This Google account is not an authorized championship administrator.');return}
-  const choice=prompt('Type MATCH, RALLY, or ALL to archive the current season and start a new one.');
-  if(!choice)return;
-  const category=choice.trim().toLowerCase();if(!['match','rally','all'].includes(category)){alert('Reset cancelled: invalid category.');return}
-  if(!confirm('Archive the current standings and start a new season? Local player history will remain untouched.'))return;
-  const call=functionsMod.httpsCallable(functions,'resetChampionshipSeason');await call({category});await refresh();
- }catch(error){alert('Administrator action failed. No standings were changed.')}
+  if(navigator.share)await navigator.share({title:'Rico Volley Championship',url:url.href});
+  else{await navigator.clipboard.writeText(url.href);$('championshipConsentStatus').textContent='Game link copied.';}
+ }catch{}
 }
-window.RicoLeaderboard={submit:queue,open,refresh};
-window.addEventListener('online',()=>flush().then(()=>{if(!$('championshipPanel')?.hidden)refresh()}).catch(()=>{}));
+async function join(){
+ const status=$('championshipConsentStatus');
+ const alias=clean($('championshipAlias').value);
+ if(!validAlias(alias)){status.textContent='Use 1–18 letters, numbers, spaces, underscores or hyphens. Start with a letter or number.';return;}
+ if(!configured()||!active||!navigator.onLine){status.textContent='Wait until the live season is open before joining.';return;}
+ try{
+  await identity();
+  opt={alias,since:opt?.since??Date.now()};save(OPT_KEY,opt);preferences();
+  status.textContent='Only eligible games started after joining can be shared. Earlier entries keep their original nickname.';
+ }catch{status.textContent='Could not join. Check your connection and try again.';}
+}
+window.RicoLeaderboard={submit,open,refresh};
+window.addEventListener('online',()=>{if(!$('championshipPanel')?.hidden||opt)refresh()});
+window.addEventListener('offline',()=>{if(!$('championshipPanel')?.hidden)refresh()});
 document.addEventListener('DOMContentLoaded',()=>{
- $('championshipClose').onclick=close;$('championshipRefresh').onclick=refresh;$('championshipShare').onclick=share;$('championshipAdmin').onclick=admin;
+ $('championshipClose').onclick=close;$('championshipRefresh').onclick=refresh;$('championshipShare').onclick=share;
+ $('championshipJoin').onclick=join;
+ $('championshipLeave').onclick=()=>{opt=null;save(OPT_KEY,null);save(QUEUE_KEY,[]);preferences();
+  $('championshipConsentStatus').textContent='Sharing paused. Scores already published stay on the board.';};
  $('championshipMetric').onchange=refresh;$('championshipDifficulty').onchange=refresh;
  $('championshipPanel').addEventListener('pointerdown',event=>{if(event.target===$('championshipPanel'))close()});
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('championshipPanel').hidden)close()});
- if(configured())flush().catch(()=>{});
+ if(configured()&&opt)watchSeason().catch(()=>{});
 });
 })();
-
