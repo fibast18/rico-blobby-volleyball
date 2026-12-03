@@ -11,7 +11,14 @@ assert(page.includes('aria-describedby="leaderboardNotice"'));
 assert(page.includes("matchPublicName=typeof v.matchPublicName==='string'?v.matchPublicName:null"));
 assert(page.includes('difficulty:championshipDifficulty()')&&page.includes('startedAt:matchStartedAt'));
 assert.doesNotMatch(page,/Join leaderboard|championshipAlias|Public nickname/i);
-assert.match(page,/All-time Top 10/);
+const panel=page.split('<div id="championshipPanel"')[1].split('</section>')[0];
+const toolbar=panel.split('<div class="championship-controls"')[1].split('</div>')[0];
+for(const id of ['championshipMetric','championshipDifficulty','championshipRefresh','championshipShare'])
+ assert(toolbar.includes('id="'+id+'"'),id+' belongs in the compact control row');
+assert.match(toolbar,/id="championshipRefresh"[^>]+aria-label="Refresh leaderboard"[^>]*><svg/);
+assert.match(toolbar,/id="championshipShare"[^>]+aria-label="Share game link"[^>]*><svg/);
+assert.doesNotMatch(panel,/championship-personal|championship-actions|class="championship-note"/);
+assert.match(panel,/aria-label="All-time Top 10"/);
 assert(!deployment.functions);
 assert(rules.includes('request.auth.uid == uid'));
 assert(rules.includes('s.matchStartedAtMs >= current().startedAtMs'));

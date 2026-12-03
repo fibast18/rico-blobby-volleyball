@@ -189,11 +189,24 @@ button.clock:active{background:#1b6593}
 .history-empty{padding:26px 12px;text-align:center;color:#d7e6f1;font-size:13px}
 .history-note{margin:0;color:#c4daea;font-size:11px;text-align:center}
 .championship-panel[hidden]{display:none!important}
-.championship-panel{position:fixed;inset:0;z-index:1002;display:flex;align-items:center;justify-content:center;padding:12px;background:#002943dc;backdrop-filter:blur(6px);touch-action:auto}
-.championship-dialog{width:min(540px,96%);height:min(610px,94%);display:flex;flex-direction:column;gap:9px;background:#073b62f8;border:1px solid #ffffff40;border-radius:16px;padding:14px;box-shadow:0 16px 50px #00172c99;min-height:0}
-.championship-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.championship-heading h2{font-size:clamp(17px,4vw,22px);margin:0}.championship-heading button,.championship-actions button{border:0;border-radius:9px;padding:9px 11px;font:700 14px system-ui;touch-action:manipulation}
-.championship-controls{display:grid;grid-template-columns:1fr 1fr;gap:7px}.championship-controls select{min-height:38px;border:0;border-radius:9px;padding:6px;font:650 14px system-ui;color:#17364c}
-.championship-status{margin:0;color:#cfe4f2;font-size:12px}.championship-personal{background:#ffffff12;border:1px solid #ffffff22;border-radius:10px;padding:9px;font-size:12px}.championship-list{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px;touch-action:pan-y}.championship-row{display:grid;grid-template-columns:34px 1fr auto;gap:8px;align-items:center;border:1px solid #ffffff20;border-radius:9px;padding:8px 10px;background:#ffffff0d}.championship-row strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.championship-row time{color:#ffdf83;font-weight:800;font-variant-numeric:tabular-nums}.championship-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}.championship-actions button{background:#f2f7ff;color:#12374e}.championship-actions .admin{grid-column:1/-1;background:#ffc94a}.championship-note{margin:0;text-align:center;font-size:10px;color:#bcd4e4}
+.championship-panel{position:fixed;inset:0;z-index:1002;display:flex;align-items:center;justify-content:center;padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));background:#002943dc;backdrop-filter:blur(6px);touch-action:auto}
+.championship-dialog{width:min(540px,100%);height:min(610px,100%);display:flex;flex-direction:column;gap:8px;background:#073b62f8;border:1px solid #ffffff40;border-radius:16px;padding:12px;box-shadow:0 16px 50px #00172c99;min-height:0}
+.championship-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.championship-heading h2{font-size:clamp(17px,4vw,22px);margin:0}
+.championship-heading button,.championship-controls button{border:0;border-radius:9px;font:700 14px system-ui;touch-action:manipulation;background:#f2f7ff;color:#12374e}
+.championship-heading button{padding:9px 11px;flex:none}
+.championship-controls{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 44px 44px;gap:5px;width:100%;max-width:342px}
+.championship-controls select{min-width:0;width:100%;min-height:44px;appearance:none;border:0;border-radius:9px;padding:0 20px 0 7px;font:650 13px system-ui;color:#17364c;background:#f2f7ff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='%2313344e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 5px center/12px no-repeat}
+.championship-controls button{min-height:44px;padding:0;display:grid;place-items:center}
+.championship-controls button svg{width:19px;height:19px}
+.championship-controls .share-check,.championship-controls [data-copied] .share-icon{display:none}
+.championship-controls [data-copied] .share-check{display:block}
+.championship-sr-status{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.championship-status{margin:0;color:#cfe4f2;font-size:12px}
+.championship-list{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:5px;touch-action:pan-y;overscroll-behavior:contain}
+.championship-row{flex:none;display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid #ffffff20;border-radius:9px;padding:7px 10px;background:#ffffff0d}
+.championship-row strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.championship-row time{color:#ffdf83;font-weight:800;font-variant-numeric:tabular-nums}
+.championship-note{margin:0;text-align:center;font-size:10px;color:#bcd4e4}
 @media(orientation:landscape) and (max-height:470px){
  .history-dialog{height:98%;width:min(530px,89%);gap:6px;padding:9px 12px}
  .history-entry{padding:6px 9px}
@@ -682,19 +695,18 @@ html:fullscreen body,html:-webkit-full-screen body{
 <div id="championshipPanel" class="championship-panel" role="dialog" aria-modal="true" aria-labelledby="championshipTitle" hidden>
  <section class="championship-dialog">
   <div class="championship-heading"><h2 id="championshipTitle">🏆 Rico Volley Championship</h2><button id="championshipClose" type="button" aria-label="Close leaderboard">✕</button></div>
-  <div class="championship-controls">
-   <select id="championshipMetric" aria-label="Leaderboard category"><option value="match">Fastest winning match</option><option value="rally">Longest rally</option></select>
+  <div class="championship-controls" role="group" aria-label="Leaderboard filters and actions">
+   <select id="championshipMetric" aria-label="Leaderboard category"><option value="match">Fastest win</option><option value="rally">Longest rally</option></select>
    <select id="championshipDifficulty" aria-label="Difficulty"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select>
+   <button id="championshipRefresh" type="button" aria-label="Refresh leaderboard" title="Refresh leaderboard"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7"/></svg></button>
+   <button id="championshipShare" type="button" aria-label="Share game link" title="Share game link"><svg class="share-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-4 4 4-4 4 4M7 11H5v10h14V11h-2"/></svg><svg class="share-check" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4 10-10"/></svg></button>
   </div>
+  <span id="championshipShareStatus" class="championship-sr-status" role="status"></span>
   <p id="championshipStatus" class="championship-status" role="status">Opening the leaderboard…</p>
-  <div class="championship-personal">New qualifying AI times appear automatically under the player name. Old phone records stay on the device.</div>
-  <div id="championshipList" class="championship-list" role="list"></div>
-  <div class="championship-actions"><button id="championshipRefresh" type="button">↻ Refresh</button><button id="championshipShare" type="button">Share</button></div>
-  <p class="championship-note" id="championshipShareStatus" role="status"></p>
-  <p class="championship-note">All-time Top 10 • Easy, Normal and Hard ranked separately • AI matches only</p>
+  <div id="championshipList" class="championship-list" role="list" aria-label="All-time Top 10"></div>
  </section>
 </div>
-<script src="./firebase-config.js?v=3.1.2"></script><script src="./leaderboard.js?v=3.1.2"></script>
+<script src="./firebase-config.js?v=3.1.3"></script><script src="./leaderboard.js?v=3.1.3"></script>
 <script src="./vendor/qrcode.js"></script><script src="./local-wifi.js"></script>
 <script>
 (()=>{'use strict';
@@ -2382,7 +2394,7 @@ refreshAndroidFullscreenButton();
 $('wifiStart').addEventListener('click',requestImmersiveGameFullscreen,{capture:true});
 updateTimers();
 // Updates are checked on launch, resume and periodically, but never interrupt a match.
-const APP_VERSION='3.1.2';
+const APP_VERSION='3.1.3';
 let pendingVersion=null,checkingUpdate=false,lastUpdateCheck=0;
 function applyPendingUpdate(){
  if(!pendingVersion)return false;
