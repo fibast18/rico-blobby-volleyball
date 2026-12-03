@@ -10,9 +10,9 @@ function save(key,value){try{localStorage.setItem(key,JSON.stringify(value))}cat
 const clean=value=>String(value??'').trim().replace(/\s+/g,' ').slice(0,18);
 const validAlias=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9 _-]{0,17}$/.test(value);
 const better=(metric,next,current)=>!current||(metric==='match'?next<current:next>current);
-const validSeason=s=>s&&/^season-[1-9][0-9]*$/.test(s.id)&&typeof s.name==='string'&&s.name.length>0&&s.name.length<=40&&Number.isSafeInteger(s.startedAtMs)&&s.startedAtMs>0;
+const validBoard=b=>b&&b.id==='all-time-v1'&&Number.isSafeInteger(b.startedAtMs)&&b.startedAtMs>0;
 const time=value=>{const seconds=Math.floor(Math.max(0,value)/1000);return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')};
-let connecting=null, signing=null, api=null, active=null, stopSeason=null, stopBoard=null, boardVersion=0, flushing=null,flushAgain=false;
+let connecting=null, signing=null, api=null, active=null, stopConfig=null, stopBoard=null, boardVersion=0, flushing=null,flushAgain=false;
 let opt=read(OPT_KEY,null);
 if(!validAlias(opt?.alias)||!Number.isSafeInteger(opt.since))opt=null;
 
@@ -52,17 +52,17 @@ function preferences(){
 function watchBoard(){
  const mark=++boardVersion;stopBoard?.();stopBoard=null;
  if($('championshipPanel').hidden||!api||!active)return;
- const season=active,metric=$('championshipMetric').value,difficulty=$('championshipDifficulty').value;
+ const board=active,metric=$('championshipMetric').value,difficulty=$('championshipDifficulty').value;
  const {db,dbMod}=api;
- $('championshipStatus').textContent='Loading '+season.name+'…';listMessage('Loading standings…');
- const q=dbMod.query(dbMod.collection(db,'seasons',season.id,'boards',metric+'-'+difficulty,'scores'),dbMod.orderBy('durationMs',metric==='match'?'asc':'desc'),dbMod.limit(10));
+ $('championshipStatus').textContent='Loading all-time standings…';listMessage('Loading standings…');
+ const q=dbMod.query(dbMod.collection(db,'leaderboards',board.id,'categories',metric+'-'+difficulty,'scores'),dbMod.orderBy('durationMs',metric==='match'?'asc':'desc'),dbMod.limit(10));
  stopBoard=dbMod.onSnapshot(q,{includeMetadataChanges:true},snap=>{
   if(mark!==boardVersion)return;
   if(snap.metadata.fromCache){
    $('championshipStatus').textContent='Waiting for a live connection…';listMessage('Connect to see the current standings.');return;
   }
   const data=snap.docs.map(d=>d.data());
-  $('championshipStatus').textContent=season.name+' · '+data.length+' ranked '+(data.length===1?'player':'players');
+  $('championshipStatus').textContent='All-time · '+data.length+' ranked '+(data.length===1?'player':'players');
   if(data.length)$('championshipList').replaceChildren(...data.map((d,i)=>row(i+1,d)));
   else listMessage('No records yet. Play a new match to get on the board.');
  },()=>{
@@ -70,20 +70,20 @@ function watchBoard(){
   $('championshipStatus').textContent='Standings are unavailable.';listMessage('Check your connection and try Refresh.');
  });
 }
-async function watchSeason(){
- if(!configured()||stopSeason)return;
+async function watchConfig(){
+ if(!configured()||stopConfig)return;
  const {db,dbMod}=await connect();
- if(stopSeason)return;
- stopSeason=dbMod.onSnapshot(dbMod.doc(db,'championship','current'),{includeMetadataChanges:true},snap=>{
+ if(stopConfig)return;
+ stopConfig=dbMod.onSnapshot(dbMod.doc(db,'leaderboard','config'),{includeMetadataChanges:true},snap=>{
   if(snap.metadata.fromCache)return;
   const before=active?.id;const data=snap.data();
-  active=validSeason(data)?data:null;
-  if(!active){++boardVersion;stopBoard?.();stopBoard=null;$('championshipStatus').textContent='No online season is open yet.';listMessage('Local timer history is unchanged.');return;}
+  active=validBoard(data)?data:null;
+  if(!active){++boardVersion;stopBoard?.();stopBoard=null;$('championshipStatus').textContent='The all-time leaderboard is not open yet.';listMessage('Local timer history is unchanged.');return;}
   if(active.id!==before||!stopBoard)watchBoard();
   flush().catch(()=>{});
  },()=>{
-  active=null;stopSeason?.();stopSeason=null;++boardVersion;stopBoard?.();stopBoard=null;
-  $('championshipStatus').textContent='The online season could not be reached.';listMessage('Try Refresh later.');
+  active=null;stopConfig?.();stopConfig=null;++boardVersion;stopBoard?.();stopBoard=null;
+  $('championshipStatus').textContent='The online leaderboard could not be reached.';listMessage('Try Refresh later.');
  });
 }
 function submit(metric,entry){
@@ -91,10 +91,10 @@ function submit(metric,entry){
  if(!['match','rally'].includes(metric)||!['easy','normal','hard'].includes(entry.difficulty))return;
  if(!Number.isSafeInteger(entry.durationMs)||entry.durationMs<=0||entry.durationMs>3600000||
     !Number.isSafeInteger(entry.startedAt)||entry.startedAt<Math.max(active.startedAtMs,opt.since))return;
- const record={eventId:entry.id,seasonId:active.id,metric,difficulty:entry.difficulty,durationMs:entry.durationMs,alias:opt.alias,startedAt:entry.startedAt};
+ const record={eventId:entry.id,boardId:active.id,metric,difficulty:entry.difficulty,durationMs:entry.durationMs,alias:opt.alias,startedAt:entry.startedAt};
  const slot=record.metric+'-'+record.difficulty,sent=read(SENT_KEY,null);
- if(sent?.seasonId===record.seasonId&&!better(record.metric,record.durationMs,sent.best?.[slot]))return;
- const items=read(QUEUE_KEY,[]).filter(x=>x.seasonId===record.seasonId);
+ if(sent?.boardId===record.boardId&&!better(record.metric,record.durationMs,sent.best?.[slot]))return;
+ const items=read(QUEUE_KEY,[]).filter(x=>x.boardId===record.boardId);
  const same=x=>x.metric===record.metric&&x.difficulty===record.difficulty;
  if(!better(record.metric,record.durationMs,items.find(same)?.durationMs))return;
  save(QUEUE_KEY,[...items.filter(x=>!same(x)),record]);
@@ -104,28 +104,28 @@ async function flush(){
  if(flushing)return flushing;
  if(!configured()||!opt||!active||!navigator.onLine)return;
  flushing=(async()=>{
-  const {db,dbMod}=await connect(),season=active;
+  const {db,dbMod}=await connect(),board=active;
   const pending=read(QUEUE_KEY,[]);
   if(!pending.length)return;
   const user=await identity(), completed=new Set();
   for(const entry of pending){
-   if(!opt||!active||active.id!==season.id)break;
-   if(entry.seasonId!==season.id||entry.startedAt<Math.max(season.startedAtMs,opt.since)){
+   if(!opt||!active||active.id!==board.id)break;
+   if(entry.boardId!==board.id||entry.startedAt<Math.max(board.startedAtMs,opt.since)){
     completed.add(entry.eventId);continue;
    }
-   const ref=dbMod.doc(db,'seasons',season.id,'boards',entry.metric+'-'+entry.difficulty,'scores',user.uid);
+   const ref=dbMod.doc(db,'leaderboards',board.id,'categories',entry.metric+'-'+entry.difficulty,'scores',user.uid);
    try{
     const wrote=await dbMod.runTransaction(db,async tx=>{
-     const current=await tx.get(dbMod.doc(db,'championship','current'));
-     if(current.data()?.id!==entry.seasonId||!opt||entry.startedAt<opt.since)return;
+     const current=await tx.get(dbMod.doc(db,'leaderboard','config'));
+     if(current.data()?.id!==entry.boardId||!opt||entry.startedAt<opt.since)return;
      const prev=await tx.get(ref);
      if(!better(entry.metric,entry.durationMs,prev.data()?.durationMs))return prev.data()?.durationMs;
      tx.set(ref,{alias:entry.alias,durationMs:entry.durationMs,matchStartedAtMs:entry.startedAt,updatedAt:dbMod.serverTimestamp()});
      return entry.durationMs;
     });
-    if(wrote&&opt&&active?.id===entry.seasonId){
-     const sent=read(SENT_KEY,null),best=sent?.seasonId===entry.seasonId?sent.best:{};
-     save(SENT_KEY,{seasonId:entry.seasonId,best:{...best,[entry.metric+'-'+entry.difficulty]:wrote}});
+    if(wrote&&opt&&active?.id===entry.boardId){
+     const sent=read(SENT_KEY,null),best=sent?.boardId===entry.boardId?sent.best:{};
+     save(SENT_KEY,{boardId:entry.boardId,best:{...best,[entry.metric+'-'+entry.difficulty]:wrote}});
     }
     completed.add(entry.eventId);
    }catch(e){
@@ -146,7 +146,7 @@ async function refresh(){
   $('championshipStatus').textContent='Offline · connect to see the live board.';
   listMessage('Previously saved personal timer history is still available.');return;
  }
- try{if(active)watchBoard();else listMessage('Connecting to the online board…');await watchSeason();await flush();}
+ try{if(active)watchBoard();else listMessage('Connecting to the online board…');await watchConfig();await flush();}
  catch(e){$('championshipStatus').textContent='Unable to connect. Try Refresh later.';}
 }
 function open(){$('championshipPanel').hidden=false;preferences();refresh();$('championshipClose').focus();}
@@ -162,7 +162,7 @@ async function join(){
  const status=$('championshipConsentStatus');
  const alias=clean($('championshipAlias').value);
  if(!validAlias(alias)){status.textContent='Use 1–18 letters, numbers, spaces, underscores or hyphens. Start with a letter or number.';return;}
- if(!configured()||!active||!navigator.onLine){status.textContent='Wait until the live season is open before joining.';return;}
+ if(!configured()||!active||!navigator.onLine){status.textContent='Wait until the all-time leaderboard is live before joining.';return;}
  try{
   await identity();
   opt={alias,since:opt?.since??Date.now()};save(OPT_KEY,opt);preferences();
@@ -180,6 +180,6 @@ document.addEventListener('DOMContentLoaded',()=>{
  $('championshipMetric').onchange=refresh;$('championshipDifficulty').onchange=refresh;
  $('championshipPanel').addEventListener('pointerdown',event=>{if(event.target===$('championshipPanel'))close()});
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('championshipPanel').hidden)close()});
- if(configured()&&opt)watchSeason().catch(()=>{});
+ if(configured()&&opt)watchConfig().catch(()=>{});
 });
 })();

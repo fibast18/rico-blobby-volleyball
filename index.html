@@ -696,7 +696,7 @@ html:fullscreen body,html:-webkit-full-screen body{
    <p class="championship-note">Anyone with the link can see the nickname, timer, and game category. Joining is optional and won’t upload old records.</p>
    <p class="championship-note" id="championshipConsentStatus" role="status"></p>
   </div>
-  <p class="championship-note">Top 10 online • Easy, Normal and Hard ranked separately • AI matches only</p>
+  <p class="championship-note">All-time Top 10 • Easy, Normal and Hard ranked separately • AI matches only</p>
  </section>
 </div>
 <script src="./firebase-config.js"></script><script src="./leaderboard.js"></script>
@@ -2374,7 +2374,7 @@ refreshAndroidFullscreenButton();
 $('wifiStart').addEventListener('click',requestImmersiveGameFullscreen,{capture:true});
 updateTimers();
 // Updates are checked on launch, resume and periodically, but never interrupt a match.
-const APP_VERSION='3.0.1';
+const APP_VERSION='3.0.2';
 let pendingVersion=null,checkingUpdate=false,lastUpdateCheck=0;
 function applyPendingUpdate(){
  if(!pendingVersion)return false;

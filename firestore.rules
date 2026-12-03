@@ -2,16 +2,16 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function current() {
-      return get(/databases/$(database)/documents/championship/current).data;
+      return get(/databases/$(database)/documents/leaderboard/config).data;
     }
-    function openBoard(seasonId, boardId) {
+    function openBoard(leagueId, boardId) {
       return boardId in ['match-easy','match-normal','match-hard','rally-easy','rally-normal','rally-hard']
-        && current().id == seasonId;
+        && leagueId == 'all-time-v1' && current().id == leagueId;
     }
-    function validScore(seasonId, boardId, uid) {
+    function validScore(leagueId, boardId, uid) {
       let s = request.resource.data;
       return request.auth != null && request.auth.uid == uid
-        && openBoard(seasonId, boardId)
+        && openBoard(leagueId, boardId)
         && s.keys().hasOnly(['alias','durationMs','matchStartedAtMs','updatedAt'])
         && s.alias is string && s.alias.matches('^[A-Za-z0-9][A-Za-z0-9 _-]{0,17}$')
         && s.durationMs is int && s.durationMs > 0 && s.durationMs <= 3600000
@@ -19,15 +19,15 @@ service cloud.firestore {
         && s.matchStartedAtMs <= request.time.toMillis()
         && s.updatedAt == request.time;
     }
-    match /championship/current {
+    match /leaderboard/config {
       allow get: if true;
       allow list, write: if false;
     }
-    match /seasons/{seasonId}/boards/{boardId}/scores/{uid} {
-      allow get: if request.auth != null && request.auth.uid == uid && openBoard(seasonId, boardId);
-      allow list: if request.query.limit <= 10 && openBoard(seasonId, boardId);
-      allow create: if validScore(seasonId, boardId, uid);
-      allow update: if validScore(seasonId, boardId, uid)
+    match /leaderboards/{leagueId}/categories/{boardId}/scores/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid && openBoard(leagueId, boardId);
+      allow list: if request.query.limit <= 10 && openBoard(leagueId, boardId);
+      allow create: if validScore(leagueId, boardId, uid);
+      allow update: if validScore(leagueId, boardId, uid)
         && ((boardId.matches('^match-.*$') && request.resource.data.durationMs < resource.data.durationMs)
         || (boardId.matches('^rally-.*$') && request.resource.data.durationMs > resource.data.durationMs));
       allow delete: if false;
