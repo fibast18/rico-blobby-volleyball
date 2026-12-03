@@ -1,5 +1,7 @@
 # Rico Volley all-time leaderboard
 
+Production uses the dedicated `rico-volley` Firebase project on Spark. The all-time board is separate from the game’s device-local history. GitHub Pages remains the web host.
+
 GitHub Pages runs with local timer history while `firebase-config.js` is null. The online standings are separate. Do not use another app's Firebase database.
 
 1. With the owner's approval, create a dedicated Firebase project on the no-billing Spark plan under the selected Google account. Enable Anonymous Authentication for entries. Viewing does not require sign-in; players opt in with a public nickname before sharing future results.
