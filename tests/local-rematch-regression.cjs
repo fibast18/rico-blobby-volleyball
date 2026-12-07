@@ -51,6 +51,7 @@ function createPeer(role){
   W:800,netX:400,netHalf:7,ground:430,
   red,blue,ball,frame:0,
   localMode:role,running:true,paused:false,
+  playerName:role==='guest'?'Alex':'Boss Rico J',peerName:role==='guest'?'Boss Rico J':'Alex',
   matchMs:123400,pointMs:9100,matchStarted:true,awaitServe:false,
   server:'red',localSnapshotId:0,remoteInput:{x:.4,jump:true},
   $:element,
@@ -107,6 +108,8 @@ for(const p of [host,guest]){
  assert.equal(p.element('finalMatchTime').textContent,'Match time: 02:03',
   'Both phones must display the identical completed duration underneath the score');
 }
+assert.equal(host.element('title').textContent,'Boss Rico J Wins! 🎉');
+assert.equal(guest.element('title').textContent,'Boss Rico J Wins!');
 assert.equal(host.history[0].red,15);
 assert.equal(guest.history[0].blue,10);
 
@@ -156,6 +159,8 @@ assert.equal(host.sent.length,0,'Host must ignore another Play Again while playi
 host.ctx.red.score=8;host.ctx.blue.score=15;host.ctx.matchMs=88000;
 vm.runInContext('finish()',host.ctx);
 deliver(host,guest);
+assert.equal(host.element('title').textContent,'Alex Wins!');
+assert.equal(guest.element('title').textContent,'Alex Wins! 🎉');
 assert.equal(host.history.length,2);
 assert.equal(guest.history.length,2);
 assert.equal(host.element('finalMatchTime').textContent,'Match time: 01:28',
@@ -186,6 +191,8 @@ assert.equal(ai.element('finalMatchTime').textContent,'Match time: 02:03',
  'Single-player final score must also show completed match time');
 assert.equal(ai.element('finalMatchTime').hidden,false);
 assert.equal(ai.element('detail').textContent,'Final score 15 : 10');
+assert.equal(ai.element('title').textContent,'Boss Rico J Wins! 🎉');
+assert.equal(vm.runInContext("matchWinnerTitle('blue')",ai.ctx),'Blue AI Wins!');
 assert.equal(ai.element('wifiRematch').hidden,true,
  'AI finish must not offer Wi-Fi replay');
 assert.equal(ai.ctx.matchMs,0,'HUD timer resets but final match duration remains visible');
