@@ -706,7 +706,7 @@ html:fullscreen body,html:-webkit-full-screen body{
   <div id="championshipList" class="championship-list" role="list" aria-label="All-time Top 10"></div>
  </section>
 </div>
-<script src="./firebase-config.js?v=3.1.3"></script><script src="./leaderboard.js?v=3.1.3"></script>
+<script src="./firebase-config.js?v=3.1.4"></script><script src="./leaderboard.js?v=3.1.4"></script>
 <script src="./vendor/qrcode.js"></script><script src="./local-wifi.js"></script>
 <script>
 (()=>{'use strict';
@@ -1320,6 +1320,11 @@ function restart(){
  begin();
  if(localMode==='host')LocalWifi.send({t:'restart-start'});
 }
+function matchWinnerTitle(winningSide, mode=localMode, ownName=playerName, otherName=peerName){
+ const ownSide=mode==='guest'?'blue':'red';
+ const winner=winningSide===ownSide?ownName:mode==='ai'?'Blue AI':otherName;
+ return winner+' Wins!'+(winningSide===ownSide?' 🎉':'');
+}
 function finish(){
  firstServeCompleted=true;
  if(localMode==='host')
@@ -1329,7 +1334,7 @@ function finish(){
  running=false;paused=false;clearInput();clearSavedMatch();
  updateControlGuide();
  const finalScore=red.score+' : '+blue.score;
- $('title').textContent=red.score>=15?'Red wins! 🎉':'Blue wins!';
+ $('title').textContent=matchWinnerTitle(red.score>=15?'red':'blue');
  $('detail').textContent='Final score '+finalScore;
  $('resumeMatch').hidden=true;
  showFinalMatchTime(matchMs);
@@ -2336,7 +2341,7 @@ function localWifiMessage(data){
    playRefereeWhistle('end');
    running=false;paused=false;
    firstServeCompleted=true;updateControlGuide();
-   $('title').textContent=red.score>=15?'Red wins! 🎉':'Blue wins!';
+   $('title').textContent=matchWinnerTitle(red.score>=15?'red':'blue');
    $('detail').textContent='Final score '+blue.score+' : '+red.score;
    $('resumeMatch').hidden=true;
    showFinalMatchTime(matchMs);
@@ -2394,7 +2399,7 @@ refreshAndroidFullscreenButton();
 $('wifiStart').addEventListener('click',requestImmersiveGameFullscreen,{capture:true});
 updateTimers();
 // Updates are checked on launch, resume and periodically, but never interrupt a match.
-const APP_VERSION='3.1.3';
+const APP_VERSION='3.1.4';
 let pendingVersion=null,checkingUpdate=false,lastUpdateCheck=0;
 function applyPendingUpdate(){
  if(!pendingVersion)return false;
